@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>いまの太陽系と月 — 星空ナビ</title>
+<meta name="description" content="いまこの瞬間の月の形と位置、惑星がどの方角のどの高さに見えるかがわかる星空アプリ。">
+<meta name="theme-color" content="#070a16">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23070a16'/%3E%3Cpath d='M20 6a11 11 0 1 0 0 20A13 13 0 0 1 20 6z' fill='%23ffd24a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>いまの<span>太陽系</span>と<span>月</span></h1>
+  <p class="sub">見たい時刻の空を、方角と高さで確かめる</p>
+</header>
+
+<div class="card">
+  <div class="now">
+    <div>
+      <div id="dt">—</div>
+      <div id="locName">—</div>
+    </div>
+    <div style="text-align:right">
+      <span id="liveBadge" class="badge live">現在時刻</span>
+      <div id="skyState">—</div>
+    </div>
+  </div>
+  <div class="ctrl">
+    <div class="row">
+      <button id="back" title="1時間戻す">◀</button>
+      <input id="slider" type="range" min="-720" max="720" step="5" value="0">
+      <button id="fwd" title="1時間進める">▶</button>
+    </div>
+    <div class="row" style="justify-content:space-between;margin-top:2px">
+      <span class="muted" style="font-size:11px">−12時間　〜　＋12時間</span>
+      <span id="offLabel">ちょうど今</span>
+    </div>
+    <div class="btns">
+      <button class="pri" id="nowBtn">今</button>
+      <button id="tonightBtn">今夜20時</button>
+      <button id="dawnBtn">明け方5時</button>
+      <button id="pickBtn">日時を指定</button>
+    </div>
+    <div id="pickWrap" style="display:none;margin-top:9px">
+      <input id="pick" type="datetime-local">
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>今夜の見どころ</h2>
+  <div id="tonight"></div>
+</div>
+
+<div class="card">
+  <h2>月の形と位置</h2>
+  <div class="moonbox">
+    <div id="moonArt"></div>
+    <div style="flex:1;min-width:0">
+      <div id="moonName">—</div>
+      <div id="moonSub"></div>
+      <div id="moonNow"></div>
+    </div>
+  </div>
+  <div class="kv" id="moonRS"></div>
+  <div class="kv" id="moonNext"></div>
+  <small id="moonTilt"></small>
+</div>
+
+<div class="card">
+  <h2>空のどこに見えるか</h2>
+  <div id="sky"></div>
+  <p id="skyNote"></p>
+</div>
+
+<div class="card">
+  <h2>天体の一覧</h2>
+  <div id="list"></div>
+</div>
+
+<div class="card">
+  <h2>太陽系のいまの並び</h2>
+  <div style="text-align:center;margin-bottom:10px">
+    <span class="seg"><button id="zAll" class="on">全体</button><button id="zIn">内側だけ</button></span>
+  </div>
+  <div id="solar"></div>
+  <p class="muted" style="margin:6px 2px 0;font-size:11px">真上から見た図。中心が太陽、白縁が地球。細い線は地球から各惑星を見る向き。軌道の間隔は見やすさのため縮めています。</p>
+  <div id="helioList"></div>
+</div>
+
+<div class="card">
+  <h2>観測地の設定</h2>
+  <div class="frow"><div>
+    <label>よく使う地点</label>
+    <select id="preset"></select>
+  </div></div>
+  <div class="frow">
+    <div><label>緯度（北緯＋）</label><input id="ilat" type="number" step="0.0001"></div>
+    <div><label>経度（東経＋）</label><input id="ilon" type="number" step="0.0001"></div>
+  </div>
+  <div class="btns">
+    <button class="pri" id="geo">現在地を取得</button>
+    <button id="apply">この緯度経度にする</button>
+  </div>
+  <p class="muted" id="geoMsg" style="margin:8px 2px 0"></p>
+</div>
+
+<footer>
+  計算は VSOP/ELP 系の近似式（惑星：JPL近似軌道要素、月：ELP2000 打切り級数）<br>
+  惑星の位置誤差は 0.1° 以内、月は 10 秒角以内。時刻は端末のタイムゾーン基準。<br>
+  高度は大気差こみの見かけの値。出没時刻は中心高度の基準値で算出。
+</footer>
+</div>
+<script src="assets/astro.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
