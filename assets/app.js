@@ -330,14 +330,13 @@ function renderSolar(r){
   const inner = ['mercury','venus','earth','mars'];
   const use = SOLAR_ZOOM==='inner' ? inner : names;
   const amax = SOLAR_ZOOM==='inner' ? 1.53 : 30.07;
-  const Rmax = SOLAR_ZOOM==='inner' ? 120 : 124, p = SOLAR_ZOOM==='inner' ? 0.8 : 0.3;
+  const Rmax = SOLAR_ZOOM==='inner' ? 112 : 118, p = SOLAR_ZOOM==='inner' ? 0.8 : 0.3;
   const scale = a => Rmax*Math.pow(a/amax, p);
-  let s = `<svg viewBox="-166 -152 332 304">`;
+  let s = `<svg viewBox="-178 -152 356 304">`;
   s += `<circle r="7" fill="#ffd24a"/><circle r="14" fill="#ffd24a" opacity=".2"/>`;
   const pos = {};
   for(const n of use){
     const h = helio(n, T);
-    const a = Math.hypot(h.x,h.y,h.z);
     const lonH = Math.atan2(h.y,h.x);
     const rr = scale(PL[n][0]);
     pos[n] = { x: rr*Math.cos(lonH), y: -rr*Math.sin(lonH), rr, lonH:rev(lonH*R2D) };
@@ -350,20 +349,47 @@ function renderSolar(r){
       s += `<line x1="${pos.earth.x.toFixed(1)}" y1="${pos.earth.y.toFixed(1)}" x2="${pos[n].x.toFixed(1)}" y2="${pos[n].y.toFixed(1)}" stroke="${col[n]}" stroke-opacity=".22" stroke-width=".8"/>`;
     }
   }
-  use.forEach((n, i)=>{
+  // 惑星の点
+  const dots = use.map(n=>({x:pos[n].x, y:pos[n].y, n}));
+  use.forEach(n=>{
     const q = pos[n], big = n==='earth';
     const rad = n==='jupiter'||n==='saturn' ? 5.2 : big ? 4.6 : 4;
     s += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${rad+3}" fill="${col[n]}" opacity=".2"/>`;
     s += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="${rad}" fill="${col[n]}" stroke="${big?'#fff':'none'}" stroke-width="${big?1.2:0}"/>`;
-    const d = Math.hypot(q.x,q.y) || 1;
-    const ux = q.x/d, uy = q.y/d;
-    const sgn = d > 0.78*Rmax ? -1 : 1;              // 外周の天体は内側にラベル
-    const off = (rad + 11 + (i%2)*11) * sgn;
-    const lx = q.x + ux*off, ly = q.y + uy*off + 3.6;
-    const u2 = ux*sgn;
-    const anc = u2 > 0.35 ? 'start' : u2 < -0.35 ? 'end' : 'middle';
-    s += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" class="pl" text-anchor="${anc}" fill="${col[n]}">${ja[n]}</text>`;
   });
+  // ラベル：必ず外向きに置き、点や他のラベルと重なる場合は接線方向にずらす。引き出し線つき
+  const labels = [];
+  for(const n of use){
+    const q = pos[n];
+    const d = Math.hypot(q.x,q.y) || 1;
+    const ux = q.x/d, uy = q.y/d, px = -uy, py = ux;
+    const hw = ja[n].length*5.4 + 2;
+    let best = null;
+    outer:
+    for(const ro of [15, 24, 33, 44, 56]){
+      for(const t of [0, 13, -13, 26, -26, 39, -39]){
+        const c = { x:q.x + ux*ro + px*t, y:q.y + uy*ro + py*t };
+        if(Math.abs(c.x) + hw > 173 || Math.abs(c.y) > 143) continue;
+        // 自分の点が明確に最も近いこと
+        const dOwn = Math.hypot(q.x-c.x, q.y-c.y);
+        if(dots.some(o => o.n !== n && Math.hypot(o.x-c.x, o.y-c.y) < dOwn + 8)) continue;
+        if(dots.some(o => o.n !== n && Math.abs(o.x-c.x) < hw+7 && Math.abs(o.y-c.y) < 10)) continue;
+        if(labels.some(l => Math.abs(l.x-c.x) < l.hw+hw && Math.abs(l.y-c.y) < 12)) continue;
+        best = c; break outer;
+      }
+    }
+    if(!best) best = { x:q.x + ux*15, y:q.y + uy*15 };
+    labels.push({ x:best.x, y:best.y, hw, n });
+  }
+  for(const l of labels){
+    const q = pos[l.n];
+    const dist = Math.hypot(l.x-q.x, l.y-q.y);
+    if(dist > 13){ // 引き出し線
+      const t0 = 7/dist, t1 = Math.max(0, (dist-l.hw-5)/dist);
+      s += `<line x1="${(q.x+(l.x-q.x)*t0).toFixed(1)}" y1="${(q.y+(l.y-q.y)*t0).toFixed(1)}" x2="${(q.x+(l.x-q.x)*t1).toFixed(1)}" y2="${(q.y+(l.y-q.y)*t1).toFixed(1)}" stroke="${col[l.n]}" stroke-opacity=".55" stroke-width=".9"/>`;
+    }
+    s += `<text x="${l.x.toFixed(1)}" y="${(l.y+3.6).toFixed(1)}" class="pl" text-anchor="middle" fill="${col[l.n]}">${ja[l.n]}</text>`;
+  }
   s += `</svg>`;
   $('solar').innerHTML = s;
   // 日心黄経表
