@@ -626,7 +626,7 @@ function drawDial(){
     s += `<line x1="0" y1="${-R}" x2="0" y2="${-r1}" stroke="#55639c" stroke-width="${big?1.3:0.8}" transform="rotate(${a})"/>`;
   }
   for(const [a,nm] of [[0,'北'],[90,'東'],[180,'南'],[270,'西']]){
-    const rr = R-22, x = rr*sind(a), y = -rr*cosd(a);
+    const rr = R-30, x = rr*sind(a), y = -rr*cosd(a);
     s += `<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" class="gc" text-anchor="middle" fill="${a===180?'#ff9a9a':'#c7cfe8'}" transform="rotate(${-rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${nm}</text>`;
   }
   // 目標の方位マーカー
