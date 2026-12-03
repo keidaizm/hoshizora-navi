@@ -76,6 +76,13 @@
 </div>
 
 <div class="card">
+  <h2>スマホを向けて探す</h2>
+  <p class="muted" style="margin:0 0 9px">見たい天体を選び、スマホの<b>上端</b>をその向きに合わせます。方位センサーを使うと、矢印がどちらへ動かせばよいかを示します。</p>
+  <div id="guideChips" class="chips"></div>
+  <div id="guideStage"></div>
+</div>
+
+<div class="card">
   <h2>天体の一覧</h2>
   <div id="list"></div>
 </div>
@@ -86,7 +93,8 @@
     <span class="seg"><button id="zAll" class="on">全体</button><button id="zIn">内側だけ</button></span>
   </div>
   <div id="solar"></div>
-  <p class="muted" style="margin:6px 2px 0;font-size:11px">真上から見た図。中心が太陽、白縁が地球。細い線は地球から各惑星を見る向き。軌道の間隔は見やすさのため縮めています。</p>
+  <p class="muted" style="margin:6px 2px 0;font-size:11px">真上から見た図。中心が太陽、白縁が地球。細い線は地球から各惑星を見る向き。軌道の間隔は見やすさのため縮めています。<br>
+  <b style="color:#ff9a9a">赤い破線</b>がその時刻の<b>真南</b>の方向。<b style="color:#9fd0ff">淡く塗った側</b>が地平線より上（空に出ている側）で、東の地平線〜南〜西の地平線にあたります。惑星がこの範囲のどこにあるかで、空のどのあたりに見えるかがわかります。</p>
   <div id="helioList"></div>
 </div>
 

@@ -349,6 +349,45 @@ function renderSolar(r){
       s += `<line x1="${pos.earth.x.toFixed(1)}" y1="${pos.earth.y.toFixed(1)}" x2="${pos[n].x.toFixed(1)}" y2="${pos[n].y.toFixed(1)}" stroke="${col[n]}" stroke-opacity=".22" stroke-width=".8"/>`;
     }
   }
+  // いまの空の向き（地球から見た地平線・子午線）
+  const fixedLabels = [];
+  if(pos.earth){
+    const fr = eclipticFrame(r.jd, LOC.lat, LOC.lon);
+    const E = pos.earth;
+    const dirOf = lam => ({ x: cosd(lam), y: -sind(lam) });
+    const BX = 176, BY = 150;
+    const rayT = (dx, dy) => {
+      let t = Infinity;
+      if(dx > 1e-9) t = Math.min(t, (BX-E.x)/dx); else if(dx < -1e-9) t = Math.min(t, (-BX-E.x)/dx);
+      if(dy > 1e-9) t = Math.min(t, (BY-E.y)/dy); else if(dy < -1e-9) t = Math.min(t, (-BY-E.y)/dy);
+      return isFinite(t) ? t : 0;
+    };
+    if(fr.asc !== null && fr.desc !== null){
+      // 地平線より上になる側（東→南→西）を淡く塗る
+      const step = (rev(fr.mc - fr.asc) < 180) ? 1 : -1;
+      let pts = `${E.x.toFixed(1)},${E.y.toFixed(1)}`;
+      for(let k=0; k<=180; k++){
+        const d = dirOf(rev(fr.asc + step*k));
+        const t = rayT(d.x, d.y) ;
+        pts += ` ${(E.x+d.x*t).toFixed(1)},${(E.y+d.y*t).toFixed(1)}`;
+      }
+      s += `<polygon points="${pts}" fill="#9fd0ff" opacity=".07"/>`;
+      // 東西の地平線方向
+      for(const [lam, nm] of [[fr.asc,'東の地平線'], [fr.desc,'西の地平線']]){
+        const d = dirOf(lam), t = rayT(d.x, d.y);
+        s += `<line x1="${E.x.toFixed(1)}" y1="${E.y.toFixed(1)}" x2="${(E.x+d.x*t).toFixed(1)}" y2="${(E.y+d.y*t).toFixed(1)}" stroke="#9fd0ff" stroke-opacity=".45" stroke-width=".9" stroke-dasharray="2 4"/>`;
+        const lx = E.x+d.x*t*0.82, ly = E.y+d.y*t*0.82;
+        s += `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" class="fr" text-anchor="middle" fill="#9fd0ff">${nm}</text>`;
+        fixedLabels.push({ x:lx, y:ly, hw:nm.length*4.6 });
+      }
+    }
+    // 南（子午線）の方向
+    const dm = dirOf(fr.mc), tm = rayT(dm.x, dm.y);
+    s += `<line x1="${E.x.toFixed(1)}" y1="${E.y.toFixed(1)}" x2="${(E.x+dm.x*tm).toFixed(1)}" y2="${(E.y+dm.y*tm).toFixed(1)}" stroke="#ff9a9a" stroke-opacity=".8" stroke-width="1.3" stroke-dasharray="5 4"/>`;
+    s += `<text x="${(E.x+dm.x*tm*0.88).toFixed(1)}" y="${(E.y+dm.y*tm*0.88).toFixed(1)}" class="fr" text-anchor="middle" fill="#ff9a9a">南（真南）</text>`;
+    fixedLabels.push({ x:E.x+dm.x*tm*0.88, y:E.y+dm.y*tm*0.88, hw:18 });
+  }
+
   // 惑星の点
   const dots = use.map(n=>({x:pos[n].x, y:pos[n].y, n}));
   use.forEach(n=>{
@@ -375,6 +414,7 @@ function renderSolar(r){
         if(dots.some(o => o.n !== n && Math.hypot(o.x-c.x, o.y-c.y) < dOwn + 8)) continue;
         if(dots.some(o => o.n !== n && Math.abs(o.x-c.x) < hw+7 && Math.abs(o.y-c.y) < 10)) continue;
         if(labels.some(l => Math.abs(l.x-c.x) < l.hw+hw && Math.abs(l.y-c.y) < 12)) continue;
+        if(fixedLabels.some(l => Math.abs(l.x-c.x) < l.hw+hw && Math.abs(l.y-c.y) < 12)) continue;
         best = c; break outer;
       }
     }
@@ -418,6 +458,7 @@ function renderHead(r){
 function renderAll(){
   const r = compute();
   renderHead(r); renderTonight(r); renderMoon(r); renderSky(r); renderList(r); renderSolar(r);
+  if(typeof renderGuideChips === 'function') renderGuideChips();
 }
 
 /* ===== 操作 ===== */
@@ -484,5 +525,155 @@ $('geo').addEventListener('click', ()=>{
 });
 
 syncLocInputs();
+
+/* ===== スマホを向けて探す（方位センサー） ===== */
+const GUIDE = { key:null, heading:null, pitch:null, az:null, alt:null,
+                sensor:'idle', got:false, timer:null };
+const GUIDE_BODIES = BODIES.filter(b => b.k !== 'sun');
+
+function guideTargetNow(){
+  if(!GUIDE.key) return;
+  const x = bodyAt(GUIDE.key, jdFromDate(new Date()), LOC.lat, LOC.lon, LOC.elev);
+  GUIDE.az = x.az; GUIDE.alt = refract(x.alt);
+}
+function angDiff(a){ a = rev(a); return a > 180 ? a - 360 : a; }
+
+function renderGuideChips(){
+  const now = ST ? ST.bodies : null;
+  $('guideChips').innerHTML = GUIDE_BODIES.map(b=>{
+    const up = now && now[b.k].altApp > 0;
+    return `<button data-k="${b.k}" class="${GUIDE.key===b.k?'on':''}${up?'':' below'}">
+      <span class="pt" style="background:${b.col}"></span>${b.ja}</button>`;
+  }).join('');
+  $('guideChips').querySelectorAll('button').forEach(el=>{
+    el.addEventListener('click', ()=>{ selectGuide(el.dataset.k); });
+  });
+}
+function selectGuide(k){
+  GUIDE.key = k;
+  guideTargetNow();
+  renderGuideChips();
+  renderGuideStage();
+  if(GUIDE.sensor === 'idle') { /* 開始ボタンを押すまで待つ */ }
+  if(!GUIDE.timer) GUIDE.timer = setInterval(()=>{ guideTargetNow(); drawDial(); }, 5000);
+}
+
+function renderGuideStage(){
+  const st = $('guideStage');
+  if(!GUIDE.key){ st.innerHTML = `<p class="gmsg">上から天体を選んでください。</p>`; return; }
+  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key);
+  let ctrl = '';
+  if(GUIDE.sensor === 'idle')
+    ctrl = `<button class="pri" id="gStart">方位センサーを使う</button>
+            <p class="gmsg">端末の向きを読み取って、動かす方向を矢印で示します。<br>（位置情報は使いません）</p>`;
+  else if(GUIDE.sensor === 'denied')
+    ctrl = `<p class="gmsg">センサーの利用が許可されませんでした。<br>下の方位と高度を手がかりに探してください。</p>`;
+  else if(GUIDE.sensor === 'unavailable')
+    ctrl = `<p class="gmsg">この画面では方位センサーを使えません。<br>公開URLをブラウザで直接開くか、スマホでお試しください。<br>下の方位と高度を手がかりに探せます。</p>`;
+  st.innerHTML = `<div class="gwrap">
+      <div class="gtarget"><b style="color:${b.col}">${b.ja}</b> は
+        <b id="gAz">—</b> の空、高度 <b id="gAlt">—</b></div>
+      <svg id="gdial" viewBox="-112 -112 224 224"></svg>
+      <div class="ghint" id="gHint"></div>
+      ${ctrl}
+    </div>`;
+  const sb = $('gStart');
+  if(sb) sb.addEventListener('click', startSensors);
+  drawDial();
+}
+
+async function startSensors(){
+  GUIDE.sensor = 'asking';
+  try{
+    if(typeof DeviceOrientationEvent !== 'undefined' &&
+       typeof DeviceOrientationEvent.requestPermission === 'function'){
+      const res = await DeviceOrientationEvent.requestPermission();
+      if(res !== 'granted'){ GUIDE.sensor = 'denied'; renderGuideStage(); return; }
+    }
+  }catch(e){ GUIDE.sensor = 'unavailable'; renderGuideStage(); return; }
+  GUIDE.sensor = 'on'; GUIDE.got = false;
+  window.addEventListener('deviceorientationabsolute', onOrient, true);
+  window.addEventListener('deviceorientation', onOrient, true);
+  renderGuideStage();
+  setTimeout(()=>{
+    if(!GUIDE.got && GUIDE.sensor === 'on'){ GUIDE.sensor = 'unavailable'; renderGuideStage(); }
+  }, 2600);
+}
+function onOrient(e){
+  let h = null;
+  if(typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if(e.absolute && typeof e.alpha === 'number') h = rev(360 - e.alpha);
+  if(h === null) return;            // 相対値しか出ない端末は方位を出さない
+  GUIDE.got = true;
+  GUIDE.heading = h;
+  GUIDE.pitch = Math.max(-90, Math.min(90, e.beta || 0));
+  drawDial();
+}
+
+function drawDial(){
+  const el = $('gdial'); if(!el || !GUIDE.key) return;
+  if(GUIDE.az === null || GUIDE.az === undefined) guideTargetNow();
+  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key);
+  const head = GUIDE.heading, live = head !== null && head !== undefined;
+  const rot = live ? -head : 0;                     // 方位環の回転
+  const R = 92;
+  let s = '';
+  // 方位環
+  s += `<circle r="${R}" fill="none" stroke="#39457a" stroke-width="1.4"/>`;
+  s += `<g transform="rotate(${rot.toFixed(1)})">`;
+  for(let a=0; a<360; a+=15){
+    const big = a % 45 === 0, r1 = big ? R-9 : R-5;
+    s += `<line x1="0" y1="${-R}" x2="0" y2="${-r1}" stroke="#55639c" stroke-width="${big?1.3:0.8}" transform="rotate(${a})"/>`;
+  }
+  for(const [a,nm] of [[0,'北'],[90,'東'],[180,'南'],[270,'西']]){
+    const rr = R-22, x = rr*sind(a), y = -rr*cosd(a);
+    s += `<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" class="gc" text-anchor="middle" fill="${a===180?'#ff9a9a':'#c7cfe8'}" transform="rotate(${-rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${nm}</text>`;
+  }
+  // 目標の方位マーカー
+  const ta = GUIDE.az || 0;
+  s += `<g transform="rotate(${ta.toFixed(1)})">
+      <polygon points="0,${-R+3} -7,${-R+17} 7,${-R+17}" fill="${b.col}"/>
+      <line x1="0" y1="${-R+17}" x2="0" y2="-26" stroke="${b.col}" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="3 3"/>
+    </g>`;
+  s += `</g>`;
+  let hint = '';
+  if(live){
+    const dAz = angDiff(ta - head);
+    const dAlt = (GUIDE.alt || 0) - (GUIDE.pitch || 0);
+    const ok = Math.abs(dAz) <= 6 && Math.abs(dAlt) <= 6;
+    // 中央の照準
+    s += `<circle r="22" fill="none" stroke="${ok?'#6ee7a8':'#7f8cc4'}" stroke-width="${ok?2.4:1.2}"/>`;
+    s += `<line x1="-30" y1="0" x2="-26" y2="0" stroke="#7f8cc4"/><line x1="26" y1="0" x2="30" y2="0" stroke="#7f8cc4"/>`;
+    s += `<line x1="0" y1="-30" x2="0" y2="-26" stroke="#7f8cc4"/><line x1="0" y1="26" x2="0" y2="30" stroke="#7f8cc4"/>`;
+    if(ok){
+      s += `<text x="0" y="6" class="gc" text-anchor="middle" fill="#6ee7a8" style="font-size:15px">●</text>`;
+      hint = `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`;
+    } else {
+      const len = Math.min(58, 16 + Math.hypot(dAz, dAlt) * 0.9);
+      const ang = Math.atan2(-dAlt, dAz) * R2D;   // 画面上の向き
+      s += `<g transform="rotate(${ang.toFixed(1)})">
+          <line x1="24" y1="0" x2="${(24+len-12).toFixed(1)}" y2="0" stroke="${b.col}" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="${(24+len).toFixed(1)},0 ${(24+len-14).toFixed(1)},-9 ${(24+len-14).toFixed(1)},9" fill="${b.col}"/>
+        </g>`;
+      const lr = dAz >= 0 ? `右に ${Math.abs(dAz).toFixed(0)}°` : `左に ${Math.abs(dAz).toFixed(0)}°`;
+      const ud = dAlt >= 0 ? `上に ${Math.abs(dAlt).toFixed(0)}°` : `下に ${Math.abs(dAlt).toFixed(0)}°`;
+      hint = `${Math.abs(dAz) > 6 ? lr : '方位はOK'}　／　${Math.abs(dAlt) > 6 ? ud : '高さはOK'}
+        <small>スマホの上端を向けてください</small>`;
+    }
+  } else {
+    s += `<circle r="22" fill="none" stroke="#7f8cc4" stroke-width="1.2" stroke-dasharray="3 3"/>`;
+    s += `<text x="0" y="5" class="gcs" text-anchor="middle">北が上</text>`;
+    hint = `<small>方位環は北が上の固定表示です</small>`;
+  }
+  el.innerHTML = s;
+  const hEl = $('gHint'); if(hEl) hEl.innerHTML = hint;
+  const azEl = $('gAz'), altEl = $('gAlt');
+  if(azEl) azEl.textContent = `${dirName(ta)}（${ta.toFixed(0)}°）`;
+  if(altEl) altEl.textContent = `${(GUIDE.alt||0).toFixed(0)}°${(GUIDE.alt||0) < 0 ? '（地平線の下）' : ''}`;
+}
+
+/* 初期表示 */
 renderAll();
+renderGuideChips();
+renderGuideStage();
 setInterval(()=>{ if(LIVE && OFFSET===0){ BASE = Date.now(); renderAll(); } }, 30000);

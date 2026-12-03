@@ -292,4 +292,32 @@ function riseSet(key, jdStart, lat, lon, elev){
   const maxAlt = transit!==null ? f(transit).alt : null;
   return { rise, set, transit, maxAlt };
 }
-if(typeof module !== 'undefined') module.exports = {computeAll, riseSet, bodyAt, jdFromDate, dateFromJD, BODIES, gmst, moonEcl, sunEcl, planetEcl, obliquity, eclToEq, helio};
+if(typeof module !== "undefined") module.exports = {computeAll, riseSet, bodyAt, eclipticFrame, jdFromDate, dateFromJD, BODIES, gmst, moonEcl, sunEcl, planetEcl, obliquity, eclToEq, helio};
+
+/* --- 黄道と地平線・子午線の交点（地心黄経、度） --- */
+function eclipticFrame(jd, lat, lon){
+  const Ttt = (jd + deltaT()/86400 - 2451545.0)/36525;
+  const eps = obliquity(Ttt), lst = rev(gmst(jd) + lon);
+  const altOf = lam => { const q = eclToEq(lam, 0, eps); return altaz(q.ra, q.dec, lst, lat); };
+  // 子午線上の点（上方正中＝北半球では南の方向）
+  const mc = rev(Math.atan2(sind(lst)/cosd(eps), cosd(lst))*R2D);
+  // 地平線との交点（高度0）を2つ求める
+  const hits = [];
+  let prev = altOf(0).alt;
+  for(let i=1;i<=360;i++){
+    const a = altOf(i).alt;
+    if((prev < 0) !== (a < 0)){
+      let lo=i-1, hi=i, flo=prev;
+      for(let k=0;k<24;k++){ const m=(lo+hi)/2, fm=altOf(m).alt; if((flo<0)===(fm<0)){lo=m; flo=fm;} else hi=m; }
+      const lam = (lo+hi)/2;
+      hits.push({ lam: rev(lam), az: altOf(lam).az });
+    }
+    prev = a;
+  }
+  const east = hits.find(h => h.az < 180), west = hits.find(h => h.az >= 180);
+  return {
+    mc, mcAz: altOf(mc).az, mcAlt: altOf(mc).alt,
+    asc: east ? east.lam : null,
+    desc: west ? west.lam : null
+  };
+}
