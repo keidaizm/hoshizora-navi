@@ -677,7 +677,7 @@ function updateDial(){
   const rot = live ? -GUIDE.heading : 0;
   q('dTicks').setAttribute('transform', `rotate(${rot.toFixed(1)})`);
   for(const [a, nm, id] of DIAL_LBL){
-    const ang = a + rot, rr = R - 24, t = q(id);
+    const ang = a + rot, rr = R - 29, t = q(id);
     t.setAttribute('x', (rr*sind(ang)).toFixed(1));
     t.setAttribute('y', (-rr*cosd(ang) + 4).toFixed(1));
   }
@@ -700,6 +700,7 @@ function updateDial(){
     q('dRing').setAttribute('stroke', done ? C_OK : '#39457a');
     q('dRing').setAttribute('stroke-width', done ? '3' : '1.4');
     q('dAim').setAttribute('stroke', done ? C_OK : '#7f8cc4');
+    q('dAim').setAttribute('stroke-dasharray', '');
     q('dAim').setAttribute('stroke-width', done ? '2.6' : '1.2');
     q('dAimT').setAttribute('fill', done ? C_OK : '#97a0c4');
     q('dAimT').textContent = done ? '●' : '';

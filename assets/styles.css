@@ -112,7 +112,7 @@ footer{text-align:center;color:#6b749c;font-size:11px;margin-top:18px;line-heigh
 .chips button.below{opacity:.5}
 #guideStage{margin-top:12px}
 .gwrap{display:flex;flex-direction:column;align-items:center;gap:10px}
-#gdial{width:100%;max-width:280px;display:block}
+#gdial{width:100%;max-width:320px;display:block}
 .gtarget{font-size:13px;text-align:center}
 .gtarget b{font-size:15px}
 .ghint{font-size:15px;font-weight:700;text-align:center;line-height:1.5}
