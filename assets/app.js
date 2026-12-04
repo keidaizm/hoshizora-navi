@@ -618,7 +618,7 @@ function buildDial(){
   const el = $('gdial'); if(!el) return false;
   if(el.dataset.built === '1') return true;
   const R = DIAL_R;
-  el.setAttribute('viewBox', '-128 -128 256 256');
+  el.setAttribute('viewBox', '-138 -138 276 276');
   let s = `<g id="dTicks">`;
   for(let a=0; a<360; a+=15){
     const big = a % 45 === 0, r1 = big ? R-9 : R-5;
@@ -631,29 +631,37 @@ function buildDial(){
      + `<line id="dTargetL" x1="0" y1="${-R+17}" x2="0" y2="-30" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="3 3"/></g>`;
   s += `<circle id="dAim" r="26" fill="none" stroke="#7f8cc4" stroke-width="1.2"/>`;
   s += `<text id="dAimT" class="gcs" text-anchor="middle" y="4"></text>`;
-  s += `<g id="dL"></g><g id="dR"></g><g id="dU"></g><g id="dD"></g>`;
+  s += `<g id="dTurn"></g><g id="dU"></g><g id="dD"></g>`;
   el.innerHTML = s;
   el.dataset.built = '1';
   return true;
 }
-/* 円の外側に出す矢印（n個重ねて量を表す） */
+/* 回す向きを円弧の矢印で示す（弧の長さ＝回す量） */
+function turnArc(dAz, color){
+  const Ra = DIAL_R + 15, sgn = dAz >= 0 ? 1 : -1;
+  const mag = Math.min(Math.abs(dAz), 178);
+  const head = Math.min(15, mag * 0.5);
+  const P = t => [ (Ra*sind(t)).toFixed(1), (-Ra*cosd(t)).toFixed(1) ];
+  const p0 = P(0), p1 = P(sgn*(mag - head)), pe = P(sgn*mag);
+  const big = (mag - head) > 180 ? 1 : 0, sweep = sgn > 0 ? 1 : 0;
+  let s = '';
+  if(mag - head > 1.5)
+    s += `<path d="M${p0[0]},${p0[1]} A${Ra},${Ra} 0 ${big} ${sweep} ${p1[0]},${p1[1]}" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" opacity=".95"/>`;
+  const te = sgn*mag;
+  const ang = Math.atan2(sgn*cosd(te), -sgn*sind(te))*R2D;
+  s += `<g transform="translate(${pe[0]},${pe[1]}) rotate(${ang.toFixed(1)})"><polygon points="0,-16 -11,9 11,9" fill="${color}"/></g>`;
+  return s;
+}
+/* 傾ける向き（上下）は直線の矢印 */
 function chevrons(dir, n, color){
   const R = DIAL_R; let s = '';
   for(let i=0;i<n;i++){
-    const d = R + 15 + i*12, w = 10, h = 12;
-    const p = dir==='L' ? `M${-d+w},${-h} L${-d},0 L${-d+w},${h}`
-            : dir==='R' ? `M${d-w},${-h} L${d},0 L${d-w},${h}`
-            : dir==='U' ? `M${-h},${-d+w} L0,${-d} L${h},${-d+w}`
-            :             `M${-h},${d-w} L0,${d} L${h},${d-w}`;
-    s += `<path d="${p}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="${(1-i*0.26).toFixed(2)}"/>`;
+    const d = R + 28 + i*11, w = 9, h = 11;
+    const p = dir==='U' ? `M${-h},${-d+w} L0,${-d} L${h},${-d+w}`
+                        : `M${-h},${d-w} L0,${d} L${h},${d-w}`;
+    s += `<path d="${p}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="${(1-i*0.3).toFixed(2)}"/>`;
   }
   return s;
-}
-function okDot(dir){
-  const d = DIAL_R + 17;
-  const x = dir==='L' ? -d : dir==='R' ? d : 0;
-  const y = dir==='U' ? -d : dir==='D' ? d : 0;
-  return `<circle cx="${x}" cy="${y}" r="4.5" fill="${C_OK}" opacity=".85"/>`;
 }
 function setArrows(id, html){
   const el = document.getElementById(id);
@@ -691,11 +699,10 @@ function updateDial(){
     const dAz = angDiff(ta - GUIDE.heading);
     const dAlt = (GUIDE.alt || 0) - (GUIDE.pitch || 0);
     const azOK = Math.abs(dAz) <= DIAL_TOL, altOK = Math.abs(dAlt) <= DIAL_TOL;
-    const n = v => Math.abs(v) > 90 ? 3 : Math.abs(v) > 30 ? 2 : 1;
-    setArrows('dL', azOK ? okDot('L') : (dAz < 0 ? chevrons('L', n(dAz), C_TURN) : ''));
-    setArrows('dR', azOK ? okDot('R') : (dAz > 0 ? chevrons('R', n(dAz), C_TURN) : ''));
-    setArrows('dU', altOK ? okDot('U') : (dAlt > 0 ? chevrons('U', n(dAlt), C_TILT) : ''));
-    setArrows('dD', altOK ? okDot('D') : (dAlt < 0 ? chevrons('D', n(dAlt), C_TILT) : ''));
+    const nTilt = Math.abs(dAlt) > 35 ? 2 : 1;
+    setArrows('dTurn', azOK ? '' : turnArc(dAz, C_TURN));
+    setArrows('dU', (altOK || dAlt <= 0) ? '' : chevrons('U', nTilt, C_TILT));
+    setArrows('dD', (altOK || dAlt >= 0) ? '' : chevrons('D', nTilt, C_TILT));
     const done = azOK && altOK;
     q('dRing').setAttribute('stroke', done ? C_OK : '#39457a');
     q('dRing').setAttribute('stroke-width', done ? '3' : '1.4');
@@ -710,7 +717,7 @@ function updateDial(){
          　／　${altOK ? '<span class="ok">高さOK</span>' : `<span style="color:${C_TILT}">${dAlt>0?'上':'下'}へ ${Math.abs(dAlt).toFixed(0)}°</span>`}
          <small>赤＝体ごと回す向き　黄＝スマホを傾ける向き</small>`;
   } else {
-    for(const id of ['dL','dR','dU','dD']) setArrows(id, '');
+    for(const id of ['dTurn','dU','dD']) setArrows(id, '');
     q('dRing').setAttribute('stroke', '#39457a');
     q('dRing').setAttribute('stroke-width', '1.4');
     q('dAimT').textContent = '北が上';
