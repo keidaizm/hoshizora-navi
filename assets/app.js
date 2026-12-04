@@ -709,7 +709,9 @@ function updateDial(){
     q('dAim').setAttribute('stroke', done ? C_OK : '#7f8cc4');
     q('dAim').setAttribute('stroke-dasharray', '');
     q('dAim').setAttribute('stroke-width', done ? '2.6' : '1.2');
-    q('dAimT').setAttribute('fill', done ? C_OK : '#97a0c4');
+    q('dAimT').style.fill = done ? C_OK : '#97a0c4';
+    q('dAimT').style.fontSize = done ? '18px' : '';
+    q('dAimT').setAttribute('y', done ? '6' : '4');
     q('dAimT').textContent = done ? '●' : '';
     hint = done
       ? `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`
@@ -720,6 +722,7 @@ function updateDial(){
     for(const id of ['dTurn','dU','dD']) setArrows(id, '');
     q('dRing').setAttribute('stroke', '#39457a');
     q('dRing').setAttribute('stroke-width', '1.4');
+    q('dAimT').style.fontSize = ''; q('dAimT').setAttribute('y','4');
     q('dAimT').textContent = '北が上';
     q('dAim').setAttribute('stroke-dasharray', '3 3');
     hint = `<small>方位環は北が上の固定表示です</small>`;
