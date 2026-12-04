@@ -610,62 +610,112 @@ function onOrient(e){
   drawDial();
 }
 
-function drawDial(){
-  const el = $('gdial'); if(!el || !GUIDE.key) return;
-  if(GUIDE.az === null || GUIDE.az === undefined) guideTargetNow();
-  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key);
-  const head = GUIDE.heading, live = head !== null && head !== undefined;
-  const rot = live ? -head : 0;                     // 方位環の回転
-  const R = 92;
-  let s = '';
-  // 方位環
-  s += `<circle r="${R}" fill="none" stroke="#39457a" stroke-width="1.4"/>`;
-  s += `<g transform="rotate(${rot.toFixed(1)})">`;
+const DIAL_R = 80, DIAL_TOL = 6;
+const DIAL_LBL = [[0,'北','dN'],[90,'東','dE'],[180,'南','dS'],[270,'西','dW']];
+const C_TURN = '#ff6b6b', C_TILT = '#ffc266', C_OK = '#6ee7a8';
+
+function buildDial(){
+  const el = $('gdial'); if(!el) return false;
+  if(el.dataset.built === '1') return true;
+  const R = DIAL_R;
+  el.setAttribute('viewBox', '-128 -128 256 256');
+  let s = `<g id="dTicks">`;
   for(let a=0; a<360; a+=15){
     const big = a % 45 === 0, r1 = big ? R-9 : R-5;
     s += `<line x1="0" y1="${-R}" x2="0" y2="${-r1}" stroke="#55639c" stroke-width="${big?1.3:0.8}" transform="rotate(${a})"/>`;
   }
-  for(const [a,nm] of [[0,'北'],[90,'東'],[180,'南'],[270,'西']]){
-    const rr = R-30, x = rr*sind(a), y = -rr*cosd(a);
-    s += `<text x="${x.toFixed(1)}" y="${(y+4).toFixed(1)}" class="gc" text-anchor="middle" fill="${a===180?'#ff9a9a':'#c7cfe8'}" transform="rotate(${-rot.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${nm}</text>`;
+  s += `</g><circle id="dRing" r="${R}" fill="none" stroke="#39457a" stroke-width="1.4"/>`;
+  for(const [a,nm,id] of DIAL_LBL)
+    s += `<text id="${id}" class="gc" text-anchor="middle" fill="${a===180?'#ff9a9a':'#c7cfe8'}">${nm}</text>`;
+  s += `<g id="dTargetG"><polygon id="dTargetP" points="0,${-R+3} -7,${-R+17} 7,${-R+17}"/>`
+     + `<line id="dTargetL" x1="0" y1="${-R+17}" x2="0" y2="-30" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="3 3"/></g>`;
+  s += `<circle id="dAim" r="26" fill="none" stroke="#7f8cc4" stroke-width="1.2"/>`;
+  s += `<text id="dAimT" class="gcs" text-anchor="middle" y="4"></text>`;
+  s += `<g id="dL"></g><g id="dR"></g><g id="dU"></g><g id="dD"></g>`;
+  el.innerHTML = s;
+  el.dataset.built = '1';
+  return true;
+}
+/* 円の外側に出す矢印（n個重ねて量を表す） */
+function chevrons(dir, n, color){
+  const R = DIAL_R; let s = '';
+  for(let i=0;i<n;i++){
+    const d = R + 15 + i*12, w = 10, h = 12;
+    const p = dir==='L' ? `M${-d+w},${-h} L${-d},0 L${-d+w},${h}`
+            : dir==='R' ? `M${d-w},${-h} L${d},0 L${d-w},${h}`
+            : dir==='U' ? `M${-h},${-d+w} L0,${-d} L${h},${-d+w}`
+            :             `M${-h},${d-w} L0,${d} L${h},${d-w}`;
+    s += `<path d="${p}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="${(1-i*0.26).toFixed(2)}"/>`;
   }
-  // 目標の方位マーカー
+  return s;
+}
+function okDot(dir){
+  const d = DIAL_R + 17;
+  const x = dir==='L' ? -d : dir==='R' ? d : 0;
+  const y = dir==='U' ? -d : dir==='D' ? d : 0;
+  return `<circle cx="${x}" cy="${y}" r="4.5" fill="${C_OK}" opacity=".85"/>`;
+}
+function setArrows(id, html){
+  const el = document.getElementById(id);
+  if(el && el.dataset.k !== html){ el.innerHTML = html; el.dataset.k = html; }
+}
+
+let dialPending = false;
+function drawDial(){
+  if(dialPending) return;
+  dialPending = true;
+  const run = ()=>{ dialPending = false; updateDial(); };
+  if(typeof requestAnimationFrame === 'function') requestAnimationFrame(run); else run();
+}
+
+function updateDial(){
+  if(!buildDial() || !GUIDE.key) return;
+  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key); if(!b) return;
+  if(GUIDE.az === null || GUIDE.az === undefined) guideTargetNow();
+  const R = DIAL_R, q = id => document.getElementById(id);
+  const live = GUIDE.heading !== null && GUIDE.heading !== undefined;
+  const rot = live ? -GUIDE.heading : 0;
+  q('dTicks').setAttribute('transform', `rotate(${rot.toFixed(1)})`);
+  for(const [a, nm, id] of DIAL_LBL){
+    const ang = a + rot, rr = R - 24, t = q(id);
+    t.setAttribute('x', (rr*sind(ang)).toFixed(1));
+    t.setAttribute('y', (-rr*cosd(ang) + 4).toFixed(1));
+  }
   const ta = GUIDE.az || 0;
-  s += `<g transform="rotate(${ta.toFixed(1)})">
-      <polygon points="0,${-R+3} -7,${-R+17} 7,${-R+17}" fill="${b.col}"/>
-      <line x1="0" y1="${-R+17}" x2="0" y2="-26" stroke="${b.col}" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="3 3"/>
-    </g>`;
-  s += `</g>`;
+  q('dTargetG').setAttribute('transform', `rotate(${(ta + rot).toFixed(1)})`);
+  q('dTargetP').setAttribute('fill', b.col);
+  q('dTargetL').setAttribute('stroke', b.col);
+
   let hint = '';
   if(live){
-    const dAz = angDiff(ta - head);
+    const dAz = angDiff(ta - GUIDE.heading);
     const dAlt = (GUIDE.alt || 0) - (GUIDE.pitch || 0);
-    const ok = Math.abs(dAz) <= 6 && Math.abs(dAlt) <= 6;
-    // 中央の照準
-    s += `<circle r="22" fill="none" stroke="${ok?'#6ee7a8':'#7f8cc4'}" stroke-width="${ok?2.4:1.2}"/>`;
-    s += `<line x1="-30" y1="0" x2="-26" y2="0" stroke="#7f8cc4"/><line x1="26" y1="0" x2="30" y2="0" stroke="#7f8cc4"/>`;
-    s += `<line x1="0" y1="-30" x2="0" y2="-26" stroke="#7f8cc4"/><line x1="0" y1="26" x2="0" y2="30" stroke="#7f8cc4"/>`;
-    if(ok){
-      s += `<text x="0" y="6" class="gc" text-anchor="middle" fill="#6ee7a8" style="font-size:15px">●</text>`;
-      hint = `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`;
-    } else {
-      const len = Math.min(58, 16 + Math.hypot(dAz, dAlt) * 0.9);
-      const ang = Math.atan2(-dAlt, dAz) * R2D;   // 画面上の向き
-      s += `<g transform="rotate(${ang.toFixed(1)})">
-          <line x1="24" y1="0" x2="${(24+len-12).toFixed(1)}" y2="0" stroke="${b.col}" stroke-width="4" stroke-linecap="round"/>
-          <polygon points="${(24+len).toFixed(1)},0 ${(24+len-14).toFixed(1)},-9 ${(24+len-14).toFixed(1)},9" fill="${b.col}"/>
-        </g>`;
-      const lr = dAz >= 0 ? `右に ${Math.abs(dAz).toFixed(0)}°` : `左に ${Math.abs(dAz).toFixed(0)}°`;
-      const ud = dAlt >= 0 ? `上に ${Math.abs(dAlt).toFixed(0)}°` : `下に ${Math.abs(dAlt).toFixed(0)}°`;
-      hint = `${Math.abs(dAz) > 6 ? lr : '方位はOK'}　／　${Math.abs(dAlt) > 6 ? ud : '高さはOK'}
-        <small>スマホの上端を向けてください</small>`;
-    }
+    const azOK = Math.abs(dAz) <= DIAL_TOL, altOK = Math.abs(dAlt) <= DIAL_TOL;
+    const n = v => Math.abs(v) > 90 ? 3 : Math.abs(v) > 30 ? 2 : 1;
+    setArrows('dL', azOK ? okDot('L') : (dAz < 0 ? chevrons('L', n(dAz), C_TURN) : ''));
+    setArrows('dR', azOK ? okDot('R') : (dAz > 0 ? chevrons('R', n(dAz), C_TURN) : ''));
+    setArrows('dU', altOK ? okDot('U') : (dAlt > 0 ? chevrons('U', n(dAlt), C_TILT) : ''));
+    setArrows('dD', altOK ? okDot('D') : (dAlt < 0 ? chevrons('D', n(dAlt), C_TILT) : ''));
+    const done = azOK && altOK;
+    q('dRing').setAttribute('stroke', done ? C_OK : '#39457a');
+    q('dRing').setAttribute('stroke-width', done ? '3' : '1.4');
+    q('dAim').setAttribute('stroke', done ? C_OK : '#7f8cc4');
+    q('dAim').setAttribute('stroke-width', done ? '2.6' : '1.2');
+    q('dAimT').setAttribute('fill', done ? C_OK : '#97a0c4');
+    q('dAimT').textContent = done ? '●' : '';
+    hint = done
+      ? `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`
+      : `${azOK ? '<span class="ok">方位OK</span>' : `<span style="color:${C_TURN}">${dAz>0?'右':'左'}へ ${Math.abs(dAz).toFixed(0)}°</span>`}
+         　／　${altOK ? '<span class="ok">高さOK</span>' : `<span style="color:${C_TILT}">${dAlt>0?'上':'下'}へ ${Math.abs(dAlt).toFixed(0)}°</span>`}
+         <small>赤＝体ごと回す向き　黄＝スマホを傾ける向き</small>`;
   } else {
-    s += `<circle r="22" fill="none" stroke="#7f8cc4" stroke-width="1.2" stroke-dasharray="3 3"/>`;
-    s += `<text x="0" y="5" class="gcs" text-anchor="middle">北が上</text>`;
+    for(const id of ['dL','dR','dU','dD']) setArrows(id, '');
+    q('dRing').setAttribute('stroke', '#39457a');
+    q('dRing').setAttribute('stroke-width', '1.4');
+    q('dAimT').textContent = '北が上';
+    q('dAim').setAttribute('stroke-dasharray', '3 3');
     hint = `<small>方位環は北が上の固定表示です</small>`;
   }
-  el.innerHTML = s;
   const hEl = $('gHint'); if(hEl) hEl.innerHTML = hint;
   const azEl = $('gAz'), altEl = $('gAlt');
   if(azEl) azEl.textContent = `${dirName(ta)}（${ta.toFixed(0)}°）`;
