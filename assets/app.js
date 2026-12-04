@@ -656,7 +656,7 @@ function turnArc(dAz, color){
 function chevrons(dir, n, color){
   const R = DIAL_R; let s = '';
   for(let i=0;i<n;i++){
-    const d = R + 28 + i*11, w = 9, h = 11;
+    const d = R + 34 + i*11, w = 9, h = 11;
     const p = dir==='U' ? `M${-h},${-d+w} L0,${-d} L${h},${-d+w}`
                         : `M${-h},${d-w} L0,${d} L${h},${d-w}`;
     s += `<path d="${p}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="${(1-i*0.3).toFixed(2)}"/>`;
