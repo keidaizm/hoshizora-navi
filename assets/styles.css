@@ -180,3 +180,4 @@ label.tg input{width:17px;height:17px;accent-color:var(--gold)}
 text.sl{fill:#e8edff;font-size:9.5px;font-family:inherit;paint-order:stroke;stroke:#000;stroke-width:2.4px;stroke-opacity:.55}
 .chipsep{width:100%;font-size:11px;color:var(--muted);margin:9px 0 2px}
 .srow.on{background:#223066;border-radius:10px}
+body.kids footer{display:none}

@@ -163,7 +163,8 @@ function renderSky(r){
       if(q.altApp < ALT_LO) continue;
       const x = xOf(q.az), y = yOf(q.altApp), up = q.altApp > 0;
       const rad = Math.max(1.3, 3.1 - q.mag*0.72);
-      sv += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad.toFixed(1)}" fill="#ffffff" opacity="${up?0.95:0.25}"/>`;
+      const sc = r.sunAlt > -6 ? '#2f4474' : '#ffffff';
+      sv += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad.toFixed(1)}" fill="${sc}" opacity="${up?0.95:0.25}"/>`;
       if(q.mag < 1.0 || st[0] === 'polaris')
         sv += `<text x="${x.toFixed(1)}" y="${(y - rad - 4).toFixed(1)}" class="sl" text-anchor="middle" opacity="${up?0.85:0.3}">${q.ja}</text>`;
     }
@@ -617,7 +618,7 @@ function selectGuide(k){
 
 function renderGuideStage(){
   const st = $('guideStage');
-  if(!GUIDE.key){ st.innerHTML = `<p class="gmsg">上から天体を選んでください。</p>`; return; }
+  if(!GUIDE.key){ st.innerHTML = `<p class="gmsg">${KIDS ? 'うえから みたい ものを えらんでね。' : '上から天体を選んでください。'}</p>`; return; }
   const b = targetInfo(GUIDE.key);
   if(!b){ st.innerHTML = ''; return; }
   let ctrl = '';
@@ -630,7 +631,7 @@ function renderGuideStage(){
     ctrl = `<p class="gmsg">この画面では方位センサーを使えません。<br>公開URLをブラウザで直接開くか、スマホでお試しください。<br>下の方位と高度を手がかりに探せます。</p>`;
   st.innerHTML = `<div class="gwrap">
       <div class="gtarget">${KIDS
-        ? `<b style="color:${b.col}">${b.kids}</b> は <b id="gAz">—</b>、<b id="gAlt">—</b>`
+        ? `<b style="color:${b.col}">${b.kids}</b> は <b id="gAz">—</b>　<b id="gAlt">—</b>`
         : `<b style="color:${b.col}">${b.ja}</b>${b.sub?`<small style="color:var(--muted)">（${b.sub}）</small>`:''} は <b id="gAz">—</b> の空、高度 <b id="gAlt">—</b>`}</div>
       <svg id="gdial" viewBox="-112 -112 224 224"></svg>
       <div class="ghint" id="gHint"></div>
@@ -799,7 +800,7 @@ function updateDial(){
   const al = GUIDE.alt || 0;
   if(azEl) azEl.textContent = KIDS ? `${dirKids(ta)}の そら` : `${dirName(ta)}（${ta.toFixed(0)}°）`;
   if(altEl) altEl.textContent = KIDS
-    ? `${al < 0 ? 'いまは みえないよ' : highWord(al) + '（たかさ ' + al.toFixed(0) + 'ど）'}`
+    ? (al < 0 ? 'いまは みえないよ' : 'たかさ ' + al.toFixed(0) + 'ど')
     : `${al.toFixed(0)}°${al < 0 ? '（地平線の下）' : ''}`;
 }
 
