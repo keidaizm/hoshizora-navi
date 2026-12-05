@@ -12,9 +12,23 @@
 <body>
 <div class="wrap">
 <header>
-  <h1>いまの<span>太陽系</span>と<span>月</span></h1>
-  <p class="sub">見たい時刻の空を、方角と高さで確かめる</p>
+  <div class="htop"><button id="kidsBtn" class="kidsbtn">こどもモード</button></div>
+  <h1 id="appTitle">いまの<span>太陽系</span>と<span>月</span></h1>
+  <p class="sub" id="appSub">見たい時刻の空を、方角と高さで確かめる</p>
 </header>
+
+<div id="kidsView" hidden>
+  <div class="kcard">
+    <div class="ktitle">いま そらに みえるもの</div>
+    <div class="ktime" id="kTime"></div>
+    <div id="kidsNote" class="knote"></div>
+    <div id="kidsList"></div>
+  </div>
+  <div id="kidsGuide"></div>
+  <div class="kfoot">たいようは まぶしいので、ぜったいに みないでね</div>
+</div>
+
+<div id="adultView">
 
 <div class="card">
   <div class="now">
@@ -73,18 +87,27 @@
   <h2>空のどこに見えるか</h2>
   <div id="sky"></div>
   <p id="skyNote"></p>
+  <label class="tg"><input type="checkbox" id="showStars" checked> 明るい星も表示する</label>
 </div>
 
-<div class="card">
+<div class="card" id="guideHome">
   <h2>スマホを向けて探す</h2>
   <p class="muted" style="margin:0 0 9px">見たい天体を選び、スマホの<b>上端</b>をその向きに合わせます。方位センサーを使うと、矢印がどちらへ動かせばよいかを示します。</p>
-  <div id="guideChips" class="chips"></div>
-  <div id="guideStage"></div>
+  <div id="guidePanel">
+    <div id="guideChips" class="chips"></div>
+    <div id="guideStage"></div>
+  </div>
 </div>
 
 <div class="card">
   <h2>天体の一覧</h2>
   <div id="list"></div>
+</div>
+
+<div class="card">
+  <h2>いま見えている明るい星</h2>
+  <p class="muted" style="margin:0 0 9px">1等星を中心に54個。明るい順に並べています。選ぶと「スマホを向けて探す」で方向を案内します。</p>
+  <div id="starList"></div>
 </div>
 
 <div class="card">
@@ -115,9 +138,11 @@
   <p class="muted" id="geoMsg" style="margin:8px 2px 0"></p>
 </div>
 
+</div><!-- /adultView -->
+
 <footer>
   計算は VSOP/ELP 系の近似式（惑星：JPL近似軌道要素、月：ELP2000 打切り級数）<br>
-  惑星の位置誤差は 0.1° 以内、月は 10 秒角以内。時刻は端末のタイムゾーン基準。<br>
+  惑星の位置誤差は 0.1° 以内、月は 10 秒角以内、恒星は 1.4 分角以内。時刻は端末のタイムゾーン基準。<br>
   高度は大気差こみの見かけの値。出没時刻は中心高度の基準値で算出。
 </footer>
 </div>

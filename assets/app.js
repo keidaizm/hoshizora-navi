@@ -155,6 +155,20 @@ function renderSky(r){
     s += `<line x1="${x}" y1="${T}" x2="${x}" y2="${B}" stroke="#ffffff" stroke-opacity=".12"/>`;
     s += `<text x="${x}" y="${B+16}" class="azl" text-anchor="middle">${nm}</text>`;
   }
+  // 恒星
+  if(SHOW_STARS){
+    let sv = '';
+    for(const st of STARS){
+      const q = starAt(st[0], r.jd, LOC.lat, LOC.lon);
+      if(q.altApp < ALT_LO) continue;
+      const x = xOf(q.az), y = yOf(q.altApp), up = q.altApp > 0;
+      const rad = Math.max(1.3, 3.1 - q.mag*0.72);
+      sv += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad.toFixed(1)}" fill="#ffffff" opacity="${up?0.95:0.25}"/>`;
+      if(q.mag < 1.0 || st[0] === 'polaris')
+        sv += `<text x="${x.toFixed(1)}" y="${(y - rad - 4).toFixed(1)}" class="sl" text-anchor="middle" opacity="${up?0.85:0.3}">${q.ja}</text>`;
+    }
+    s += sv;
+  }
   // 天体
   const order = BODIES.map(b=>r.bodies[b.k]).sort((a,b)=>a.alt-b.alt);
   const placed = [];
@@ -457,7 +471,12 @@ function renderHead(r){
 
 function renderAll(){
   const r = compute();
-  renderHead(r); renderTonight(r); renderMoon(r); renderSky(r); renderList(r); renderSolar(r);
+  renderHead(r);
+  if(KIDS){
+    renderKids(r);
+  } else {
+    renderTonight(r); renderMoon(r); renderSky(r); renderList(r); renderStarList(r); renderSolar(r);
+  }
   if(typeof renderGuideChips === 'function') renderGuideChips();
 }
 
@@ -526,6 +545,36 @@ $('geo').addEventListener('click', ()=>{
 
 syncLocInputs();
 
+
+/* ===== 恒星・こどもモード 共通 ===== */
+let KIDS = false, SHOW_STARS = true;
+try{ KIDS = localStorage.getItem('astro_kids') === '1'; }catch(e){}
+const KIDS_NAME = {sun:'たいよう', moon:'つき', mercury:'すいせい', venus:'きんせい', mars:'かせい',
+  jupiter:'もくせい', saturn:'どせい', uranus:'てんのうせい', neptune:'かいおうせい'};
+const DIR8 = ['きた','きたひがし','ひがし','みなみひがし','みなみ','みなみにし','にし','きたにし'];
+const dirKids = az => DIR8[Math.round(rev(az)/45) % 8];
+const highWord = alt => alt < 20 ? 'ひくい ところ' : alt < 50 ? 'ななめ うえ' : 'たかい ところ';
+function targetInfo(key){
+  if(!key) return null;
+  if(key.indexOf('star:') === 0){
+    const st = STAR_MAP[key.slice(5)];
+    return st ? { ja:st[1], kids:st[1], col:starColor(st[5]), sub:st[2], mag:st[5], star:true } : null;
+  }
+  const b = BODIES.find(x => x.k === key);
+  return b ? { ja:b.ja, kids:(KIDS_NAME[b.k] || b.ja), col:b.col, sub:'', star:false } : null;
+}
+/* いま地平線より上の恒星（高い順） */
+function starsUp(jd, minAlt, maxMag, byMag){
+  const out = [];
+  for(const st of STARS){
+    if(maxMag !== undefined && st[5] > maxMag) continue;
+    const r = starAt(st[0], jd, LOC.lat, LOC.lon);
+    if(r.altApp > (minAlt === undefined ? 0 : minAlt)) out.push(r);
+  }
+  out.sort(byMag ? (a,b) => a.mag - b.mag : (a,b) => b.altApp - a.altApp);
+  return out;
+}
+
 /* ===== スマホを向けて探す（方位センサー） ===== */
 const GUIDE = { key:null, heading:null, pitch:null, az:null, alt:null,
                 sensor:'idle', got:false, timer:null };
@@ -540,11 +589,17 @@ function angDiff(a){ a = rev(a); return a > 180 ? a - 360 : a; }
 
 function renderGuideChips(){
   const now = ST ? ST.bodies : null;
-  $('guideChips').innerHTML = GUIDE_BODIES.map(b=>{
+  let html = GUIDE_BODIES.map(b=>{
     const up = now && now[b.k].altApp > 0;
     return `<button data-k="${b.k}" class="${GUIDE.key===b.k?'on':''}${up?'':' below'}">
       <span class="pt" style="background:${b.col}"></span>${b.ja}</button>`;
   }).join('');
+  const jd = jdFromDate(new Date());
+  const su = starsUp(jd, 8, 2.1, true).slice(0, 10);
+  if(su.length) html += `<div class="chipsep">いま出ている明るい星（明るい順）</div>` + su.map(st=>
+      `<button data-k="star:${st.key}" class="${GUIDE.key==='star:'+st.key?'on':''}">
+        <span class="pt" style="background:${st.col}"></span>${st.ja}</button>`).join('');
+  $('guideChips').innerHTML = html;
   $('guideChips').querySelectorAll('button').forEach(el=>{
     el.addEventListener('click', ()=>{ selectGuide(el.dataset.k); });
   });
@@ -554,6 +609,8 @@ function selectGuide(k){
   guideTargetNow();
   renderGuideChips();
   renderGuideStage();
+  if(KIDS && ST) renderKids(ST);
+  else if(ST) renderStarList(ST);
   if(GUIDE.sensor === 'idle') { /* 開始ボタンを押すまで待つ */ }
   if(!GUIDE.timer) GUIDE.timer = setInterval(()=>{ guideTargetNow(); drawDial(); }, 5000);
 }
@@ -561,7 +618,8 @@ function selectGuide(k){
 function renderGuideStage(){
   const st = $('guideStage');
   if(!GUIDE.key){ st.innerHTML = `<p class="gmsg">上から天体を選んでください。</p>`; return; }
-  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key);
+  const b = targetInfo(GUIDE.key);
+  if(!b){ st.innerHTML = ''; return; }
   let ctrl = '';
   if(GUIDE.sensor === 'idle')
     ctrl = `<button class="pri" id="gStart">方位センサーを使う</button>
@@ -571,8 +629,9 @@ function renderGuideStage(){
   else if(GUIDE.sensor === 'unavailable')
     ctrl = `<p class="gmsg">この画面では方位センサーを使えません。<br>公開URLをブラウザで直接開くか、スマホでお試しください。<br>下の方位と高度を手がかりに探せます。</p>`;
   st.innerHTML = `<div class="gwrap">
-      <div class="gtarget"><b style="color:${b.col}">${b.ja}</b> は
-        <b id="gAz">—</b> の空、高度 <b id="gAlt">—</b></div>
+      <div class="gtarget">${KIDS
+        ? `<b style="color:${b.col}">${b.kids}</b> は <b id="gAz">—</b>、<b id="gAlt">—</b>`
+        : `<b style="color:${b.col}">${b.ja}</b>${b.sub?`<small style="color:var(--muted)">（${b.sub}）</small>`:''} は <b id="gAz">—</b> の空、高度 <b id="gAlt">—</b>`}</div>
       <svg id="gdial" viewBox="-112 -112 224 224"></svg>
       <div class="ghint" id="gHint"></div>
       ${ctrl}
@@ -678,7 +737,7 @@ function drawDial(){
 
 function updateDial(){
   if(!buildDial() || !GUIDE.key) return;
-  const b = GUIDE_BODIES.find(x=>x.k===GUIDE.key); if(!b) return;
+  const b = targetInfo(GUIDE.key); if(!b) return;
   if(GUIDE.az === null || GUIDE.az === undefined) guideTargetNow();
   const R = DIAL_R, q = id => document.getElementById(id);
   const live = GUIDE.heading !== null && GUIDE.heading !== undefined;
@@ -713,11 +772,19 @@ function updateDial(){
     q('dAimT').style.fontSize = done ? '18px' : '';
     q('dAimT').setAttribute('y', done ? '6' : '4');
     q('dAimT').textContent = done ? '●' : '';
-    hint = done
-      ? `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`
-      : `${azOK ? '<span class="ok">方位OK</span>' : `<span style="color:${C_TURN}">${dAz>0?'右':'左'}へ ${Math.abs(dAz).toFixed(0)}°</span>`}
-         　／　${altOK ? '<span class="ok">高さOK</span>' : `<span style="color:${C_TILT}">${dAlt>0?'上':'下'}へ ${Math.abs(dAlt).toFixed(0)}°</span>`}
-         <small>赤＝体ごと回す向き　黄＝スマホを傾ける向き</small>`;
+    if(KIDS){
+      hint = done
+        ? `<span class="ok">ここだよ！</span><small>スマホの うえの さきに ${b.kids} が あるよ</small>`
+        : `${azOK ? '<span class="ok">むきは OK</span>' : `<span style="color:${C_TURN}">${dAz>0?'みぎ':'ひだり'}へ まわそう</span>`}
+           　／　${altOK ? '<span class="ok">たかさは OK</span>' : `<span style="color:${C_TILT}">もっと ${dAlt>0?'うえ':'した'}へ</span>`}
+           <small>あかい やじるし＝からだを まわす　きいろ＝スマホを かたむける</small>`;
+    } else {
+      hint = done
+        ? `<span class="ok">この向きです</span><small>スマホの上端の先に ${b.ja} があります</small>`
+        : `${azOK ? '<span class="ok">方位OK</span>' : `<span style="color:${C_TURN}">${dAz>0?'右':'左'}へ ${Math.abs(dAz).toFixed(0)}°</span>`}
+           　／　${altOK ? '<span class="ok">高さOK</span>' : `<span style="color:${C_TILT}">${dAlt>0?'上':'下'}へ ${Math.abs(dAlt).toFixed(0)}°</span>`}
+           <small>赤＝体ごと回す向き　黄＝スマホを傾ける向き</small>`;
+    }
   } else {
     for(const id of ['dTurn','dU','dD']) setArrows(id, '');
     q('dRing').setAttribute('stroke', '#39457a');
@@ -729,11 +796,108 @@ function updateDial(){
   }
   const hEl = $('gHint'); if(hEl) hEl.innerHTML = hint;
   const azEl = $('gAz'), altEl = $('gAlt');
-  if(azEl) azEl.textContent = `${dirName(ta)}（${ta.toFixed(0)}°）`;
-  if(altEl) altEl.textContent = `${(GUIDE.alt||0).toFixed(0)}°${(GUIDE.alt||0) < 0 ? '（地平線の下）' : ''}`;
+  const al = GUIDE.alt || 0;
+  if(azEl) azEl.textContent = KIDS ? `${dirKids(ta)}の そら` : `${dirName(ta)}（${ta.toFixed(0)}°）`;
+  if(altEl) altEl.textContent = KIDS
+    ? `${al < 0 ? 'いまは みえないよ' : highWord(al) + '（たかさ ' + al.toFixed(0) + 'ど）'}`
+    : `${al.toFixed(0)}°${al < 0 ? '（地平線の下）' : ''}`;
+}
+
+
+/* ===== 明るい星の一覧 ===== */
+let STAR_LIST_ALL = false;
+function renderStarList(r){
+  const el = $('starList'); if(!el) return;
+  const up = starsUp(r.jd, 0).sort((a,b) => a.mag - b.mag);
+  if(!up.length){ el.innerHTML = '<p class="muted">いま地平線の上に出ている登録星はありません。</p>'; return; }
+  const shown = STAR_LIST_ALL ? up : up.slice(0, 12);
+  let h = '';
+  if(r.sunAlt > -6) h += `<p class="muted" style="margin:0 0 8px">いまは空が明るいため肉眼では見えません（位置のみ表示）。</p>`;
+  h += '<div class="stars">' + shown.map(st=>{
+    const d = Math.max(3, 9 - st.mag*2);
+    return `<button class="srow${GUIDE.key==='star:'+st.key?' on':''}" data-k="star:${st.key}">
+      <span class="sdot" style="width:${d.toFixed(1)}px;height:${d.toFixed(1)}px"></span>
+      <span class="snm"><b>${st.ja}</b><small>${st.constellation}${st.note ? ' ・ ' + st.note : ''}</small></span>
+      <span class="sdir"><b>${dirName(st.az)} ${st.altApp.toFixed(0)}°</b><small>${st.mag.toFixed(2)}等</small></span>
+    </button>`;
+  }).join('') + '</div>';
+  if(up.length > 12)
+    h += `<button class="smore" id="starMore">${STAR_LIST_ALL ? '上位だけ表示' : `すべて表示（${up.length}個）`}</button>`;
+  el.innerHTML = h;
+  el.querySelectorAll('.srow').forEach(b => b.addEventListener('click', ()=>{
+    selectGuide(b.dataset.k);
+    const g = $('guideHome'); if(g && g.scrollIntoView) g.scrollIntoView({behavior:'smooth', block:'start'});
+  }));
+  const mb = $('starMore');
+  if(mb) mb.addEventListener('click', ()=>{ STAR_LIST_ALL = !STAR_LIST_ALL; renderStarList(r); });
+}
+
+/* ===== こどもモード ===== */
+function renderKids(r){
+  const list = $('kidsList'); if(!list) return;
+  const d = r.date;
+  $('kTime').textContent = `${d.getMonth()+1}がつ ${d.getDate()}にち ${d.getHours()}じ ${pad(d.getMinutes())}ふん`;
+  const dark = r.sunAlt < -6;
+  const items = [];
+  const m = r.bodies.moon;
+  if(m.altApp > -1) items.push({ k:'moon', name:'つき', alt:m.altApp, az:m.az, moon:m });
+  for(const k of ['venus','jupiter','mars','saturn','mercury']){
+    const b = r.bodies[k];
+    if(b.altApp > 8 && (dark || b.mag < -3.5))
+      items.push({ k, name:KIDS_NAME[k], alt:b.altApp, az:b.az, col:b.col });
+  }
+  if(dark) for(const st of starsUp(r.jd, 12, 1.7, true).slice(0, 6))
+    items.push({ k:'star:'+st.key, name:st.ja, alt:st.altApp, az:st.az, col:'#fff', sub:st.constellation });
+  items.sort((a, b) => b.alt - a.alt);
+
+  $('kidsNote').textContent =
+      r.sunAlt > 0
+        ? (items.length ? 'いまは ひるま。つき や とても あかるい ほし なら みえるかも。'
+                        : 'いまは ひるまで、みえるものが ないみたい。よるに また みてね。')
+    : !dark ? 'そらが まだ すこし あかるいよ。もうすこし まつと ほしが ふえるよ。'
+    : (items.length ? 'みたい ものを えらぶと、スマホで さがせるよ。'
+                    : 'いまは みえるものが すくないみたい。じかんを おいて また みてみてね。');
+
+  list.innerHTML = items.map(it=>{
+    let icon;
+    if(it.k === 'moon'){
+      const dir = limbScreenDir(m, r.bodies.sun), ang = Math.atan2(dir.y, dir.x)*R2D;
+      icon = `<svg viewBox="-24 -24 48 48"><circle r="21" fill="#2a2f44"/>
+        <g transform="rotate(${ang.toFixed(1)})"><path d="${moonPath(21, m.phaseAngle)}" fill="#f6f3e8"/></g></svg>`;
+    } else {
+      icon = `<span class="kdot" style="background:${it.col}"></span>`;
+    }
+    return `<button class="kitem${GUIDE.key===it.k?' on':''}" data-k="${it.k}">
+      <span class="kicon">${icon}</span>
+      <span class="ktext"><b>${it.name}</b>
+        <small>${dirKids(it.az)}の そら　${highWord(it.alt)}（たかさ ${it.alt.toFixed(0)}ど）${it.sub ? '　' + it.sub : ''}</small></span>
+      <span class="kgo">さがす ▸</span></button>`;
+  }).join('');
+  list.querySelectorAll('.kitem').forEach(b => b.addEventListener('click', ()=>{
+    selectGuide(b.dataset.k);
+    const g = $('kidsGuide'); if(g && g.scrollIntoView) g.scrollIntoView({behavior:'smooth', block:'start'});
+  }));
+}
+
+function setKids(on){
+  KIDS = on;
+  document.body.classList.toggle('kids', on);
+  $('kidsView').hidden = !on;
+  $('kidsBtn').textContent = on ? 'おとなモード' : 'こどもモード';
+  $('appTitle').innerHTML = on ? 'きょう の <span>そら</span>' : 'いまの<span>太陽系</span>と<span>月</span>';
+  if(on){ BASE = Date.now(); OFFSET = 0; LIVE = true; const sl = $('slider'); if(sl) sl.value = 0; }
+  const panel = $('guidePanel');
+  if(panel) (on ? $('kidsGuide') : $('guideHome')).appendChild(panel);
+  try{ localStorage.setItem('astro_kids', on ? '1' : '0'); }catch(e){}
+  renderAll();
+  renderGuideStage();
 }
 
 /* 初期表示 */
+$('kidsBtn').addEventListener('click', ()=> setKids(!KIDS));
+const ss = $('showStars');
+if(ss) ss.addEventListener('change', e=>{ SHOW_STARS = e.target.checked; if(ST) renderSky(ST); });
+setKids(KIDS);
 renderAll();
 renderGuideChips();
 renderGuideStage();

@@ -127,10 +127,16 @@ function moonEcl(T){
 /* --- 座標変換 --- */
 function obliquity(T){ return 23.439291 - 0.0130042*T - 1.64e-7*T*T + 5.04e-7*T*T*T; }
 function eclToEq(lon, lat, eps){
-  const sl=sind(lon), cl=cosd(lon), sb=sind(lat), cb=cosd(lat), se=sind(eps), ce=cosd(eps);
-  const ra = rev(Math.atan2(sl*ce - (sb/cb)*se, cl)*R2D);
-  const dec = Math.asin(sb*ce + cb*se*sl)*R2D;
-  return { ra, dec };
+  const cb=cosd(lat), x=cb*cosd(lon), y=cb*sind(lon), z=sind(lat);
+  const ce=cosd(eps), se=sind(eps);
+  const y2 = y*ce - z*se, z2 = y*se + z*ce;
+  return { ra: rev(Math.atan2(y2, x)*R2D), dec: Math.asin(z2)*R2D };
+}
+function eqToEcl(ra, dec, eps){
+  const cd=cosd(dec), x=cd*cosd(ra), y=cd*sind(ra), z=sind(dec);
+  const ce=cosd(eps), se=sind(eps);
+  const y2 = y*ce + z*se, z2 = -y*se + z*ce;
+  return { lon: rev(Math.atan2(y2, x)*R2D), lat: Math.asin(z2)*R2D };
 }
 function gmst(jd){
   const T = (jd-2451545.0)/36525;
@@ -244,10 +250,88 @@ function computeAll(jd, lat, lon, elev){
   return out;
 }
 
+
+/* --- 主要な恒星（J2000 赤経・赤緯、等級） --- */
+const STARS = [
+  ["sirius","シリウス","おおいぬ座",101.2872,-16.7161,-1.44,"冬の大三角"],
+  ["canopus","カノープス","りゅうこつ座",95.988,-52.6957,-0.62,"南の低い空"],
+  ["arcturus","アークトゥルス","うしかい座",213.9153,19.1824,-0.05,"春の大三角"],
+  ["vega","ベガ","こと座",279.2347,38.7837,0.03,"織姫星・夏の大三角"],
+  ["capella","カペラ","ぎょしゃ座",79.1723,45.998,0.08,"冬のダイヤモンド"],
+  ["rigel","リゲル","オリオン座",78.6345,-8.2016,0.18,"冬のダイヤモンド"],
+  ["procyon","プロキオン","こいぬ座",114.8255,5.225,0.4,"冬の大三角"],
+  ["betelgeuse","ベテルギウス","オリオン座",88.7929,7.4071,0.45,"冬の大三角"],
+  ["altair","アルタイル","わし座",297.6958,8.8683,0.76,"彦星・夏の大三角"],
+  ["aldebaran","アルデバラン","おうし座",68.9802,16.5093,0.87,"冬のダイヤモンド"],
+  ["spica","スピカ","おとめ座",201.2982,-11.1613,0.98,"春の大三角"],
+  ["antares","アンタレス","さそり座",247.3519,-26.432,1.06,"夏の赤い星"],
+  ["pollux","ポルックス","ふたご座",116.329,28.0262,1.16,"冬のダイヤモンド"],
+  ["fomalhaut","フォーマルハウト","みなみのうお座",344.4127,-29.6222,1.17,"秋の一つ星"],
+  ["deneb","デネブ","はくちょう座",310.358,45.2803,1.25,"夏の大三角"],
+  ["regulus","レグルス","しし座",152.093,11.9672,1.36,"獅子の心臓"],
+  ["adhara","アダラ","おおいぬ座",104.6565,-28.9721,1.5,""],
+  ["castor","カストル","ふたご座",113.6494,31.8883,1.58,"双子の兄"],
+  ["shaula","シャウラ","さそり座",263.4022,-37.1038,1.62,"さそりの尾"],
+  ["bellatrix","ベラトリックス","オリオン座",81.2828,6.3497,1.64,""],
+  ["elnath","エルナト","おうし座",81.573,28.6074,1.65,""],
+  ["alnitak","アルニタク","オリオン座",85.1897,-1.9426,1.74,"三つ星（東）"],
+  ["alnilam","アルニラム","オリオン座",84.0534,-1.2019,1.69,"三つ星（中央）"],
+  ["mintaka","ミンタカ","オリオン座",83.0017,-0.2991,2.25,"三つ星（西）"],
+  ["saiph","サイフ","オリオン座",86.9391,-9.6696,2.07,""],
+  ["polaris","北極星","こぐま座",37.9545,89.2641,1.97,"ほぼ真北・動かない"],
+  ["kochab","コカブ","こぐま座",222.6764,74.1555,2.07,""],
+  ["dubhe","ドゥーベ","おおぐま座",165.932,61.751,1.81,"北斗七星・ますの先"],
+  ["alioth","アリオト","おおぐま座",193.5073,55.9598,1.76,"北斗七星"],
+  ["alkaid","アルカイド","おおぐま座",206.8852,49.3133,1.85,"北斗七星・柄の端"],
+  ["mizar","ミザール","おおぐま座",200.9814,54.9254,2.23,"北斗七星・二重星"],
+  ["schedar","シェダル","カシオペヤ座",10.1268,56.5373,2.24,"Wの形"],
+  ["caph","カフ","カシオペヤ座",2.2945,59.1498,2.28,"Wの形"],
+  ["mirfak","ミルファク","ペルセウス座",51.0807,49.8612,1.79,""],
+  ["algol","アルゴル","ペルセウス座",47.0422,40.9556,2.09,"明るさが変わる星"],
+  ["hamal","ハマル","おひつじ座",31.7934,23.4624,2.01,""],
+  ["alpheratz","アルフェラッツ","アンドロメダ座",2.0969,29.0904,2.07,"ペガススの四辺形"],
+  ["mirach","ミラク","アンドロメダ座",17.433,35.6206,2.07,""],
+  ["almach","アルマク","アンドロメダ座",30.9748,42.3297,2.1,""],
+  ["denebola","デネボラ","しし座",177.2649,14.5721,2.14,"春の大三角"],
+  ["algieba","アルギエバ","しし座",154.9931,19.8415,2.01,""],
+  ["alphard","アルファルド","うみへび座",141.8968,-8.6586,1.99,""],
+  ["alhena","アルヘナ","ふたご座",99.4279,16.3993,1.93,""],
+  ["menkalinan","メンカリナン","ぎょしゃ座",89.8822,44.9474,1.9,""],
+  ["kaus-australis","カウス・アウストラリス","いて座",276.043,-34.3846,1.79,"南斗六星"],
+  ["nunki","ヌンキ","いて座",283.8164,-26.2967,2.05,""],
+  ["alphecca","アルフェッカ","かんむり座",233.672,26.7147,2.22,""],
+  ["rasalhague","ラス・アルハゲ","へびつかい座",263.7336,12.56,2.08,""],
+  ["eltanin","エルタニン","りゅう座",269.1515,51.4889,2.24,""],
+  ["sadr","サドル","はくちょう座",305.5571,40.2567,2.23,""],
+  ["alcyone","すばる（プレアデス星団）","おうし座",56.8712,24.1051,1.6,"肉眼で6個ほど"],
+  ["diphda","ディフダ","くじら座",10.8974,-17.9866,2.04,""],
+  ["wezen","ウェズン","おおいぬ座",107.0979,-26.3932,1.83,""],
+  ["mirzam","ミルザム","おおいぬ座",95.6749,-17.9559,1.98,""],
+];
+const STAR_MAP = {};
+for(const s of STARS) STAR_MAP[s[0]] = s;
+/* 恒星の位置（J2000→当日の分点へ簡易歳差補正） */
+function starAt(key, jd, lat, lon){
+  const st = STAR_MAP[key]; if(!st) return null;
+  const T = (jd + deltaT()/86400 - 2451545.0)/36525;
+  const e0 = eqToEcl(st[3], st[4], 23.4392911);
+  const lam = e0.lon + 1.396971*T + 0.0003086*T*T;
+  const eq = eclToEq(lam, e0.lat, obliquity(T));
+  const aa = altaz(eq.ra, eq.dec, rev(gmst(jd) + lon), lat);
+  return { key:st[0], ja:st[1], constellation:st[2], ra:eq.ra, dec:eq.dec,
+           mag:st[5], note:st[6], alt:aa.alt, altApp:refract(aa.alt), az:aa.az, H:aa.H,
+           col:starColor(st[5]) };
+}
+function starColor(mag){ return mag < 0.5 ? '#ffffff' : mag < 1.5 ? '#eef2ff' : '#cfd8f5'; }
+
 /* --- 出没・南中（軽量スキャン＋二分法） --- */
 function h0For(k){ return k==='sun' ? -0.833 : (k==='moon' ? 0.125 : -0.5667); }
 /* 1天体だけの高度・時角（高速） */
 function bodyAt(key, jd, lat, lon, elev){
+  if(key.indexOf('star:') === 0){
+    const r = starAt(key.slice(5), jd, lat, lon);
+    return r ? { alt:r.alt, az:r.az, H:r.H } : { alt:-90, az:0, H:0 };
+  }
   const Ttt = (jd + deltaT()/86400 - 2451545.0)/36525;
   const eps = obliquity(Ttt), lst = rev(gmst(jd) + lon);
   let eq;
@@ -292,7 +376,7 @@ function riseSet(key, jdStart, lat, lon, elev){
   const maxAlt = transit!==null ? f(transit).alt : null;
   return { rise, set, transit, maxAlt };
 }
-if(typeof module !== "undefined") module.exports = {computeAll, riseSet, bodyAt, eclipticFrame, jdFromDate, dateFromJD, BODIES, gmst, moonEcl, sunEcl, planetEcl, obliquity, eclToEq, helio};
+if(typeof module !== "undefined") module.exports = {computeAll, riseSet, bodyAt, eclipticFrame, starAt, STARS, jdFromDate, dateFromJD, BODIES, gmst, moonEcl, sunEcl, planetEcl, obliquity, eclToEq, helio};
 
 /* --- 黄道と地平線・子午線の交点（地心黄経、度） --- */
 function eclipticFrame(jd, lat, lon){
